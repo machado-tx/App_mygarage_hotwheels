@@ -22,11 +22,14 @@ class CarCard extends StatelessWidget {
     final thumbPath = car.imagePaths.isNotEmpty ? car.imagePaths.first : null;
     final mattelLot = car.mattelLot.isEmpty ? '-' : car.mattelLot;
 
+    final colors = _cardColors(car.lot);
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF1B1B1B),
+        color: colors.bg,
         borderRadius: BorderRadius.circular(16),
+        border: colors.border == null ? null : Border.all(color: colors.border!, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,8 +48,7 @@ class CarCard extends StatelessWidget {
                   : Image.file(
                 File(thumbPath),
                 fit: BoxFit.cover,
-                // ✅ PERFORMANCE: carrega versão menor, sem crash
-                cacheWidth: 1200, // ajuste se quiser: 800/1000/1200
+                cacheWidth: 1200, // performance sem crash
                 filterQuality: FilterQuality.medium,
                 errorBuilder: (_, __, ___) => const Center(
                   child: Icon(Icons.broken_image, color: Colors.white54, size: 40),
@@ -62,7 +64,7 @@ class CarCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  car.name,
+                  car.name.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -72,8 +74,8 @@ class CarCard extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    _pill('Lote: $mattelLot'),
-                    _pill(categoryLabel(car.lot)),
+                    _pill('Lote: $mattelLot', tint: colors.pillTint),
+                    _pill(categoryLabel(car.lot), tint: colors.pillTint),
                   ],
                 ),
               ],
@@ -84,11 +86,12 @@ class CarCard extends StatelessWidget {
     );
   }
 
-  static Widget _pill(String text) {
+  static Widget _pill(String text, {Color? tint}) {
+    final base = const Color(0xFF2A2A2A);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF2A2A2A),
+        color: tint == null ? base : Color.alphaBlend(tint.withOpacity(0.18), base),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -97,4 +100,34 @@ class CarCard extends StatelessWidget {
       ),
     );
   }
+
+  _CardPalette _cardColors(CarLot lot) {
+    switch (lot) {
+      case CarLot.superth:
+        return _CardPalette(
+          bg: const Color(0xFF2B240F), // dourado escuro
+          border: const Color(0xFFB8892A),
+          pillTint: const Color(0xFFB8892A),
+        );
+      case CarLot.thunter:
+        return _CardPalette(
+          bg: const Color(0xFF2A1212), // vermelho escuro
+          border: const Color(0xFFB63A3A),
+          pillTint: const Color(0xFFB63A3A),
+        );
+      case CarLot.normal:
+        return const _CardPalette(
+          bg: Color(0xFF1B1B1B),
+          border: null,
+          pillTint: null,
+        );
+    }
+  }
+}
+
+class _CardPalette {
+  final Color bg;
+  final Color? border;
+  final Color? pillTint;
+  const _CardPalette({required this.bg, required this.border, required this.pillTint});
 }

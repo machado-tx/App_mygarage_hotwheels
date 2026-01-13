@@ -4,12 +4,13 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../models/car_model.dart';
 import '../services/storage_service.dart';
 import '../widgets/car_card.dart';
+import '../widgets/car_grid_card.dart';
 import '../widgets/filters_sheet.dart';
 import 'add_car_screen.dart';
+import 'car_details_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -19,6 +20,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _searchCtrl = TextEditingController();
   FiltersState _filters = const FiltersState();
+
+  bool _gridView = false; // ✅ toggle lista/grade
 
   @override
   void initState() {
@@ -35,14 +38,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _matches(CarModel c) {
     final q = _searchCtrl.text.trim().toLowerCase();
-    if (q.isNotEmpty) {
-      if (!c.name.toLowerCase().contains(q)) return false;
-    }
+    if (q.isNotEmpty && !c.name.toLowerCase().contains(q)) return false;
 
     final lotFilter = (_filters.mattelLot ?? '').trim().toUpperCase();
-    if (lotFilter.isNotEmpty) {
-      if (c.mattelLot.toUpperCase() != lotFilter) return false;
-    }
+    if (lotFilter.isNotEmpty && c.mattelLot.toUpperCase() != lotFilter) return false;
 
     if (_filters.category != null && c.lot != _filters.category) return false;
 
@@ -97,6 +96,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openDetails(CarModel car) async {
+    final action = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => CarDetailsScreen(car: car)),
+    );
+
+    if (action == 'edit') {
+      await _editCar(car);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lotChip = (_filters.mattelLot ?? '').trim();
@@ -108,6 +118,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('MY GARAGE', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
+            tooltip: _gridView ? 'Ver em lista' : 'Ver em grade',
+            onPressed: () => setState(() => _gridView = !_gridView),
+            icon: Icon(_gridView ? Icons.view_agenda : Icons.grid_view_rounded),
+          ),
+          IconButton(
             tooltip: 'Filtros',
             onPressed: _openFilters,
             icon: const Icon(Icons.tune),
@@ -118,76 +133,109 @@ class _HomeScreenState extends State<HomeScreen> {
         onPressed: _addCar,
         child: const Icon(Icons.add),
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                hintText: 'Pesquisar modelo...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: const Color(0xFF1B1B1B),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+      body: ValueListenableBuilder<Box<CarModel>>(
+        valueListenable: box.listenable(),
+        builder: (_, b, __) {
+          final allCars = b.values.toList()
+            ..sort((a, c) => c.createdAt.compareTo(a.createdAt));
+
+          final filtered = allCars.where(_matches).toList();
+
+          return Column(
+            children: [
+              // contador
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Total: ${allCars.length} Model.',
+                    style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
-            ),
-          ),
 
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                if (lotChip.isNotEmpty)
-                  _activeChip(
-                    'Lote: $lotChip',
-                    onRemove: () => setState(() => _filters = _filters.copyWith(clearLot: true)),
+              // search
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Pesquisar modelo...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: const Color(0xFF1B1B1B),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
-                if (catChip != null)
-                  _activeChip(
-                    'Categoria: ${categoryLabel(catChip)}',
-                    onRemove: () => setState(() => _filters = _filters.copyWith(clearCategory: true)),
+                ),
+              ),
+
+              // chips ativos
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    if (lotChip.isNotEmpty)
+                      _activeChip(
+                        'Lote: $lotChip',
+                        onRemove: () => setState(() => _filters = _filters.copyWith(clearLot: true)),
+                      ),
+                    if (catChip != null)
+                      _activeChip(
+                        'Categoria: ${categoryLabel(catChip)}',
+                        onRemove: () => setState(() => _filters = _filters.copyWith(clearCategory: true)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              Expanded(
+                child: filtered.isEmpty
+                    ? const Center(
+                  child: Text('Nenhum carro encontrado', style: TextStyle(color: Colors.white60)),
+                )
+                    : _gridView
+                    ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                  child: GridView.builder(
+                    itemCount: filtered.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: 0.78,
+                    ),
+                    itemBuilder: (_, i) {
+                      final car = filtered[i];
+                      return InkWell(
+                        onTap: () => _openDetails(car),
+                        onLongPress: () => _deleteCar(car),
+                        child: CarGridCard(car: car),
+                      );
+                    },
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-
-          Expanded(
-            child: ValueListenableBuilder<Box<CarModel>>(
-              valueListenable: box.listenable(),
-              builder: (_, b, __) {
-                final cars = b.values.toList()
-                  ..sort((a, c) => c.createdAt.compareTo(a.createdAt));
-
-                final filtered = cars.where(_matches).toList();
-
-                if (filtered.isEmpty) {
-                  return const Center(
-                    child: Text('Nenhum carro encontrado', style: TextStyle(color: Colors.white60)),
-                  );
-                }
-
-                return ListView.builder(
+                )
+                    : ListView.builder(
                   itemCount: filtered.length,
                   itemBuilder: (_, i) {
                     final car = filtered[i];
                     return InkWell(
-                      onTap: () => _editCar(car),
+                      onTap: () => _openDetails(car), // ✅ agora abre DETALHES
                       onLongPress: () => _deleteCar(car),
                       child: CarCard(car: car),
                     );
                   },
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

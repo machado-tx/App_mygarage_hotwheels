@@ -10,3 +10,6 @@ ios/Flutter/Flutter.podspec
 *.iml
 .flutter-plugins
 .flutter-plugins-dependencies
+# Kotlin / Android Studio logs
+android/.kotlin/
+*.log
